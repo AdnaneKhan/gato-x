@@ -80,6 +80,7 @@ class WorkflowNode(Node):
         self.non_existent = False  # True if workflow file doesn't exist
         self.__workflow_path = workflow_path
         self.__triggers = []
+        self.__declared_triggers = set()
         self.__callers = []
         self.__excluded_triggers = set()
         self.__repo_name = repo_name
@@ -123,10 +124,13 @@ class WorkflowNode(Node):
         extracted_triggers = []
 
         if isinstance(triggers, list):
+            self.__declared_triggers.update(triggers)
             return triggers
         elif isinstance(triggers, str):
+            self.__declared_triggers.add(triggers)
             return [triggers]
         elif isinstance(triggers, dict):
+            self.__declared_triggers.update(triggers)
             for trigger, trigger_conditions in triggers.items():
                 if trigger == "pull_request_target":
                     if trigger_conditions and "types" in trigger_conditions:
@@ -245,6 +249,10 @@ class WorkflowNode(Node):
     def get_triggers(self):
         """Retrieve the triggers associated with the Workflow node."""
         return self.__triggers
+
+    def get_declared_triggers(self):
+        """Retrieve every declared trigger, including analysis-filtered ones."""
+        return self.__declared_triggers.copy()
 
     def get_tags(self):
         """ """

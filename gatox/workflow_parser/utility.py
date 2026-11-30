@@ -43,11 +43,16 @@ def process_matrix(job_def, runs_on):
             if type(matrix) is str:
                 return True
 
+            inclusions = matrix.get("include")
+            if isinstance(inclusions, str):
+                # A dynamic include can add self-hosted entries even when the
+                # runs-on axis also has a static list.
+                return True
+
             # Use previously acquired key to retrieve list of OSes
             if matrix_key in matrix:
                 os_list = matrix[matrix_key]
-            elif "include" in matrix:
-                inclusions = matrix["include"]
+            elif inclusions is not None:
                 os_list = []
                 for inclusion in inclusions:
                     if matrix_key in inclusion:

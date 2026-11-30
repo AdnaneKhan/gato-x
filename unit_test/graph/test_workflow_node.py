@@ -38,3 +38,18 @@ def make_node(on: dict) -> WorkflowNode:
 )
 def test_excluded_only_when_no_trigger_is_open(on, expected):
     assert make_node(on).excluded() is expected
+
+
+def test_declared_triggers_include_analysis_filtered_events():
+    node = make_node(
+        {
+            "workflow_call": None,
+            "workflow_dispatch": None,
+        }
+    )
+
+    assert node.get_triggers() == ["workflow_call"]
+    assert node.get_declared_triggers() == {
+        "workflow_call",
+        "workflow_dispatch",
+    }
