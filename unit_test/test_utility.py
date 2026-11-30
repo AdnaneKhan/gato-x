@@ -88,6 +88,20 @@ def test_process_matrix_dynamic_include_fails_open():
     assert process_matrix(job_def, runs_on)
 
 
+def test_process_matrix_dynamic_include_with_static_axis_fails_open():
+    job_def = {
+        "strategy": {
+            "matrix": {
+                "os": ["ubuntu-latest"],
+                "include": "${{ fromJson(inputs.config) }}",
+            },
+        }
+    }
+    runs_on = "${{ matrix.os }}"
+
+    assert process_matrix(job_def, runs_on)
+
+
 @patch("gatox.workflow_parser.utility.ConfigurationManager")
 def test_process_matrix_invalid(mock_config):
     job_def = {"strategy": "invalid"}

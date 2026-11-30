@@ -37,19 +37,26 @@ class RunnerVisitor:
         for node in nodes:
             try:
                 workflow = node.get_workflow()
-                targets = []
+                targets = set()
 
                 if "workflow_call" in workflow.get_tags():
                     # Reusable workflow runs are recorded against their callers.
-                    targets = [
+                    targets.update(
                         (caller.repo_name(), caller.get_workflow_name())
                         for caller in workflow.get_caller_workflows()
-                    ]
+                    )
+                    # A reusable workflow can also have independent triggers.
+                    # Keep its own run-log target even when callers are known.
+                    if any(
+                        trigger != "workflow_call"
+                        for trigger in workflow.get_declared_triggers()
+                    ):
+                        targets.add((node.repo_name(), node.get_workflow_name()))
 
                 if not targets:
-                    targets = [(node.repo_name(), node.get_workflow_name())]
+                    targets.add((node.repo_name(), node.get_workflow_name()))
 
-                for repo, workflow_name in targets:
+                for repo, workflow_name in sorted(targets):
                     cached_repo = CacheManager().get_repository(repo)
                     if cached_repo:
                         cached_repo.add_self_hosted_workflows([workflow_name])

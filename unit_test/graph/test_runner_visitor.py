@@ -113,6 +113,46 @@ class TestRunnerVisitor:
         )
         assert mock_cached_repo.add_self_hosted_workflows.call_count == 2
 
+    async def test_find_runner_workflows_retains_independently_triggered_callee(
+        self, mock_graph, mock_cache_manager
+    ):
+        """Test a reusable workflow keeps its own target for other triggers."""
+        mock_node = MagicMock()
+        mock_node.repo_name.return_value = "owner/repo"
+        mock_node.get_workflow_name.return_value = "reusable-workflow"
+
+        mock_workflow = MagicMock()
+        mock_workflow.get_tags.return_value = {"workflow_call"}
+        mock_workflow.get_declared_triggers.return_value = {
+            "workflow_call",
+            "workflow_dispatch",
+        }
+        mock_node.get_workflow.return_value = mock_workflow
+
+        mock_caller = MagicMock()
+        mock_caller.repo_name.return_value = "owner/repo"
+        mock_caller.get_workflow_name.return_value = "caller-workflow"
+        mock_workflow.get_caller_workflows.return_value = [mock_caller]
+
+        mock_cached_repo = MagicMock()
+        mock_cache_manager.get_repository.return_value = mock_cached_repo
+        mock_graph.get_nodes_for_tags.return_value = [mock_node]
+
+        result = await RunnerVisitor.find_runner_workflows(mock_graph)
+
+        assert result == {
+            "owner/repo": {
+                "caller-workflow",
+                "reusable-workflow",
+            }
+        }
+        mock_cached_repo.add_self_hosted_workflows.assert_has_calls(
+            [
+                call(["caller-workflow"]),
+                call(["reusable-workflow"]),
+            ]
+        )
+
     async def test_find_runner_workflows_caches_cross_repo_caller(
         self, mock_graph, mock_cache_manager
     ):
