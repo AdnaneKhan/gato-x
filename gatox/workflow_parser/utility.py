@@ -48,6 +48,9 @@ def process_matrix(job_def, runs_on):
                 os_list = matrix[matrix_key]
             elif "include" in matrix:
                 inclusions = matrix["include"]
+                if isinstance(inclusions, str):
+                    # Dynamic includes cannot be evaluated statically.
+                    return True
                 os_list = []
                 for inclusion in inclusions:
                     if matrix_key in inclusion:

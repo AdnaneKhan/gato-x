@@ -2,11 +2,13 @@
 Unit tests for RunnerVisitor
 """
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 
 from gatox.workflow_graph.graph.tagged_graph import TaggedGraph
+from gatox.workflow_graph.nodes.job import JobNode
+from gatox.workflow_graph.nodes.workflow import WorkflowNode
 from gatox.workflow_graph.visitors.runner_visitor import RunnerVisitor
 
 
@@ -81,8 +83,10 @@ class TestRunnerVisitor:
 
         # Setup mock caller workflows
         mock_caller1 = MagicMock()
+        mock_caller1.repo_name.return_value = "owner/repo"
         mock_caller1.get_workflow_name.return_value = "caller-workflow-1"
         mock_caller2 = MagicMock()
+        mock_caller2.repo_name.return_value = "owner/repo"
         mock_caller2.get_workflow_name.return_value = "caller-workflow-2"
         mock_workflow.get_caller_workflows.return_value = [mock_caller1, mock_caller2]
 
@@ -96,15 +100,68 @@ class TestRunnerVisitor:
 
         expected = {
             "owner/repo": {
-                "reusable-workflow",
                 "caller-workflow-1",
                 "caller-workflow-2",
             }
         }
         assert result == expected
-        mock_cached_repo.add_self_hosted_workflows.assert_called_once_with(
-            ["reusable-workflow"]
+        mock_cached_repo.add_self_hosted_workflows.assert_has_calls(
+            [
+                call(["caller-workflow-1"]),
+                call(["caller-workflow-2"]),
+            ]
         )
+        assert mock_cached_repo.add_self_hosted_workflows.call_count == 2
+
+    async def test_find_runner_workflows_caches_cross_repo_caller(
+        self, mock_graph, mock_cache_manager
+    ):
+        """Test callers are cached against their repository, not the callee's."""
+        callee_workflow = WorkflowNode(
+            "main",
+            "shared/workflows",
+            ".github/workflows/reusable.yml",
+        )
+        callee_workflow.extra_tags.add("workflow_call")
+        caller_workflow = WorkflowNode(
+            "main",
+            "app/service",
+            ".github/workflows/ci.yml",
+        )
+
+        caller_job = JobNode(
+            "call-reusable",
+            "main",
+            "app/service",
+            ".github/workflows/ci.yml",
+        )
+        caller_job.populate(
+            {"uses": "shared/workflows/reusable.yml@main"}, caller_workflow
+        )
+        callee_workflow.add_caller_reference(caller_job)
+
+        runner_job = JobNode(
+            "build",
+            "main",
+            "shared/workflows",
+            ".github/workflows/reusable.yml",
+        )
+        runner_job.populate({"runs-on": "self-hosted"}, callee_workflow)
+        mock_graph.get_nodes_for_tags.return_value = [runner_job]
+
+        caller_repo = MagicMock()
+        callee_repo = MagicMock()
+        mock_cache_manager.get_repository.side_effect = {
+            "app/service": caller_repo,
+            "shared/workflows": callee_repo,
+        }.get
+
+        result = await RunnerVisitor.find_runner_workflows(mock_graph)
+
+        assert result == {"app/service": {"ci.yml"}}
+        mock_cache_manager.get_repository.assert_called_once_with("app/service")
+        caller_repo.add_self_hosted_workflows.assert_called_once_with(["ci.yml"])
+        callee_repo.add_self_hosted_workflows.assert_not_called()
 
     async def test_find_runner_workflows_no_cached_repo(
         self, mock_graph, mock_cache_manager

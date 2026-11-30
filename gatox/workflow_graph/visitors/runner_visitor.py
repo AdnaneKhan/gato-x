@@ -36,21 +36,25 @@ class RunnerVisitor:
         workflows = {}
         for node in nodes:
             try:
-                repo = node.repo_name()
+                workflow = node.get_workflow()
+                targets = []
 
-                if "workflow_call" in node.get_workflow().get_tags():
-                    # We need to find the parent workflow.
-                    callers = node.get_workflow().get_caller_workflows()
-                    for caller in callers:
-                        workflows.setdefault(repo, set()).add(
-                            caller.get_workflow_name()
-                        )
+                if "workflow_call" in workflow.get_tags():
+                    # Reusable workflow runs are recorded against their callers.
+                    targets = [
+                        (caller.repo_name(), caller.get_workflow_name())
+                        for caller in workflow.get_caller_workflows()
+                    ]
 
-                cached_repo = CacheManager().get_repository(repo)
-                if cached_repo:
-                    cached_repo.add_self_hosted_workflows([node.get_workflow_name()])
+                if not targets:
+                    targets = [(node.repo_name(), node.get_workflow_name())]
 
-                workflows.setdefault(repo, set()).add(node.get_workflow_name())
+                for repo, workflow_name in targets:
+                    cached_repo = CacheManager().get_repository(repo)
+                    if cached_repo:
+                        cached_repo.add_self_hosted_workflows([workflow_name])
+
+                    workflows.setdefault(repo, set()).add(workflow_name)
             except Exception as e:
                 logger.warning(f"Error processing node: {node.name}")
                 logger.warning(e)
